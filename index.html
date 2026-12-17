@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five Crowns</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Five Crowns">
+<meta name="theme-color" content="#1c285c">
+<script>
+  var APP = "https://claude.ai/artifact/67R1Yd8MdDCgTqpqZ8g6Np";
+  var standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  if (standalone || /[?&]go=1/.test(location.search)) location.replace(APP);
+</script>
+<style>
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#1c285c;color:#fff;text-align:center}
+  main{max-width:440px;margin:0 auto;padding:28px 20px 40px}
+  img{width:110px;height:110px;border-radius:24px;box-shadow:0 6px 20px #0006}
+  h1{margin:14px 0 4px;font-size:28px}
+  .open{display:block;margin:20px 0 26px;padding:16px;border-radius:14px;background:#f5c43c;color:#1c285c;font-weight:700;font-size:20px;text-decoration:none}
+  .steps{background:#ffffff14;border-radius:14px;padding:16px 18px;text-align:left}
+  .steps h2{margin:0 0 8px;font-size:18px}
+  ol{margin:0;padding-left:22px;line-height:1.6;font-size:17px}
+  button{margin-top:12px;padding:12px 16px;border:0;border-radius:12px;background:#f5c43c;color:#1c285c;font-weight:700;font-size:17px;width:100%}
+  .note{opacity:.75;font-size:14px;margin-top:18px;line-height:1.5}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<main>
+  <img src="icon-512.png" alt="Five Crowns crown">
+  <h1>Five Crowns</h1>
+  <a class="open" href="https://claude.ai/artifact/67R1Yd8MdDCgTqpqZ8g6Np">Open the scorer</a>
+
+  <div class="steps hide" id="ios">
+    <h2>Put it on your home screen</h2>
+    <ol>
+      <li>Tap the <b>Share</b> button (square with an arrow).</li>
+      <li>Tap <b>Add to Home Screen</b>.</li>
+      <li>Switch <b>Open as Web App</b> off, then tap <b>Add</b>.</li>
+    </ol>
+  </div>
+
+  <div class="steps hide" id="android">
+    <h2>Put it on your home screen</h2>
+    <ol>
+      <li>Tap <b>Install</b> below (or Chrome's ⋮ menu, then <b>Add to Home screen</b>).</li>
+      <li>Tap <b>Install</b> again to confirm.</li>
+    </ol>
+    <button class="hide" id="installBtn">Install</button>
+  </div>
+
+  <div class="steps hide" id="desktop">
+    <h2>Put it on your computer</h2>
+    <ol>
+      <li>Click <b>Install</b> below (or the install icon at the right of Chrome or Edge's address bar).</li>
+      <li>Click <b>Install</b> again. It's now in your Start menu with the crown.</li>
+    </ol>
+    <button class="hide" id="installBtnD">Install</button>
+  </div>
+
+  <p class="note">First time only: sign in to Claude when asked. To save scores you need "Can edit" access, so ask Keith if you see "couldn't save".</p>
+</main>
+<script>
+  var ua = navigator.userAgent;
+  var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var isAndroid = /Android/.test(ua);
+  var box = isIOS ? "ios" : isAndroid ? "android" : "desktop";
+  document.getElementById(box).classList.remove("hide");
+  // iPhone saves the current address, so make the saved icon jump straight into the app.
+  if (isIOS) history.replaceState(null, "", "?go=1");
+  var deferred;
+  addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault(); deferred = e;
+    ["installBtn", "installBtnD"].forEach(function (id) { document.getElementById(id).classList.remove("hide"); });
+  });
+  ["installBtn", "installBtnD"].forEach(function (id) {
+    document.getElementById(id).onclick = function () { if (deferred) { deferred.prompt(); deferred = null; } };
+  });
+</script>
+</body>
+</html>
