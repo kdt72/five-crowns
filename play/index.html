@@ -322,6 +322,7 @@ tr.gap td{font-size:12px;opacity:.8;font-weight:600}
 .nukerow{justify-content:center;margin:10px 0 0}
 @media(max-width:640px){.order li{gap:6px}.order li::before{width:1.2em}.order li span{min-width:70px;font-size:16px}.order .x{min-width:36px}.order .x.hb{min-width:56px;padding:0 5px}.lvsw{order:9;flex:1 0 100%;margin-bottom:4px}}
 @media(max-width:350px){.order li span{flex:1 0 80%}}
+@media(min-width:641px){.order .lvsw{order:9;flex:1 0 calc(100% - 64px);margin-bottom:4px}.order .x.kidb{order:9;margin-bottom:4px}}
 .x.hb{width:auto;min-width:58px;padding:0 10px;font-size:13px;border-color:var(--gold);color:var(--gold)}
 .x.kidb{min-width:48px;border-color:var(--line);color:var(--muted)}.x.kidb.on{background:var(--ok);border-color:var(--ok);color:#1b1215;font-weight:700}.gset .kidb{min-height:40px}
 @media(max-width:640px){.order .lvsw{flex:1 0 calc(100% - 64px)}.order .x.kidb{order:9;min-width:52px;margin-bottom:4px}}
@@ -690,7 +691,7 @@ function sayText(lines,afterFanfare){
   clearTimeout(sayTimer);sayTimer=null;
   const L=(Array.isArray(lines)?lines:[{text:lines}]).map(l=>typeof l==='string'?{text:l}:l);
   S.voiceMsg='';
-  const run=++sayRun,segs=[];let cur=[];
+  const run=++sayRun,segs=[];let cur=[];cueLeft=new Set(L.filter(l=>l&&l.id).map(l=>l.id));
   if(afterFanfare)waStopAll();else stopSfx();try{if(tts)tts.stop().catch(()=>{});else if(WS)WS.cancel()}catch(e){}
   for(const l of L){if(!l)continue;if(l.sfx||l.clip){if(cur.length)segs.push({lines:cur});cur=[];segs.push(l)}else cur.push(l)}
   if(cur.length)segs.push({lines:cur});
@@ -703,7 +704,7 @@ function sayText(lines,afterFanfare){
     if(b&&await engineReady()){if(run!==sayRun)return false;return playBuf(b,run,{clip:sg.clip,more,go})}
     if(AC&&AC.state==='running'&&waNext>AC.currentTime)await sleep((waNext-AC.currentTime)*1000);
     if(run!==sayRun)return false;go();if(sg.spr)return true;return playClip(sg.src,run)};
-  (async()=>{
+  (async()=>{try{
     for(let si=0;si<segs.length;si++){
       const sg=segs[si],more=!!(segs[si+1]&&segs[si+1].buf);
       if(run!==sayRun)return;
@@ -712,7 +713,7 @@ function sayText(lines,afterFanfare){
       else if((await speakSeg(sg.lines,run))===false)return;
     }
     if(run===sayRun&&S.speaking){S.speaking=false;render()}
-  })();
+  }finally{if(run===sayRun)cueLeft.clear()}})();
 }
 function speakSeg(L,run,retried){
   if(!useClaude())return speakDevice(L,run);
@@ -1107,7 +1108,14 @@ function startFx(root){
   requestAnimationFrame(step);
 }
 let sceneCur=null;
+let cueLeft=new Set();
+function autoScene(s,since){
+  if(sceneCur!==s)return;
+  if(sceneQ[0]&&cueLeft.has(sceneQ[0].id)&&Date.now()-since<90000){sceneTimer=setTimeout(()=>autoScene(s,since),250);return}
+  nextScene();
+}
 function jumpScene(id){
+  cueLeft.delete(id);
   if(sceneCur&&sceneCur.id===id)return;
   const i=sceneQ.findIndex(s=>s.id===id);if(i<0)return;
   sceneQ=sceneQ.slice(i);nextScene();
@@ -1120,7 +1128,7 @@ function nextScene(){
   try{startVideoHosts(sceneEl)}catch(e){}
   try{startFx(sceneEl)}catch(e){}
   sceneEl.classList.remove('on');void sceneEl.offsetWidth;sceneEl.classList.add('on');
-  sceneTimer=setTimeout(nextScene,s.ms||2600);
+  const since=Date.now();sceneTimer=setTimeout(()=>autoScene(s,since),s.ms||2600);
 }
 function playScenes(list){
   let reduce=false;try{reduce=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
@@ -1504,10 +1512,10 @@ const REALITY={
 const recentPicks=new Map();
 const pickOne=a=>{
   if(!a.length)return '';
-  const rec=recentPicks.get(a)||[],keep=Math.min(a.length-1,Math.max(1,Math.floor(a.length/2)));
+  const mk=a.join('|'),rec=recentPicks.get(mk)||[],keep=Math.min(a.length-1,Math.max(1,Math.floor(a.length/2)));
   const pool=a.map((_,i)=>i).filter(i=>!rec.includes(i));
   const i=pool[Math.floor(Math.random()*pool.length)];
-  rec.push(i);while(rec.length>keep)rec.shift();recentPicks.set(a,rec);
+  rec.push(i);while(rec.length>keep)rec.shift();recentPicks.set(mk,rec);
   return a[i];
 };
 const pickN=(arr,n)=>[...arr].sort(()=>Math.random()-.5).slice(0,n);
@@ -1665,13 +1673,13 @@ function leadChange(ng){
 }
 const RACE_COL=['#f2b705','#5bc0ff','#ff7d93','#5fe09a','#c79bff','#ffa24d','#f5f5f5'];
 function raceSVG(g){
-  const n=g.rounds.length,W=560,H=266,L=14,Rt=132,T=14,B=42;if(!n)return '';
+  const n=g.rounds.length,W=560,H=266,L=14,Rt=146,T=14,B=42;if(!n)return '';
   const run=g.players.map((_,i)=>{let a=0;return [0,...g.rounds.map(rd=>a+=Number(rd.s[i])||0)]}),max=Math.max(1,...run.flat());
   const x=k=>L+k*(W-L-Rt)/n,y=v=>T+v*(H-T-B)/max;
   const lab=run.map((r,i)=>({i,y:y(r[n])})).sort((a,b)=>a.y-b.y),gap=17;
   lab.forEach((l,k)=>{if(k&&l.y<lab[k-1].y+gap)l.y=lab[k-1].y+gap});
   const over=lab[lab.length-1].y-(H-B);if(over>0){lab[lab.length-1].y-=over;for(let k=lab.length-2;k>=0;k--)lab[k].y=Math.min(lab[k].y,lab[k+1].y-gap)}
-  const short=p=>p.length>10?p.slice(0,9)+'…':p;
+  const short=p=>p.length>9?p.slice(0,8)+'…':p;
   return `<div class="race"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Running totals: ${g.players.map((p,i)=>esc(p)+' '+run[i][n]).join(', ')}">
     ${RANKS.slice(0,n).map((rk,k)=>`<line x1="${x(k+1)}" x2="${x(k+1)}" y1="${T}" y2="${H-B}" stroke="#fff" stroke-opacity=".1"/><text x="${x(k+1)}" y="${H-25}" text-anchor="middle">${rk}</text>`).join('')}
     ${run.map((r,i)=>`<polyline points="${r.map((v,k)=>x(k).toFixed(1)+','+y(v).toFixed(1)).join(' ')}" fill="none" stroke="${RACE_COL[i%7]}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(n)}" cy="${y(r[n])}" r="4.5" fill="${RACE_COL[i%7]}"/>`).join('')}
@@ -1871,7 +1879,7 @@ function afterRound(ng,br,nextR,games){
   const roast=(who,v,parts)=>{parts=parts.filter(Boolean);if(!S.loser&&parts.length){S.loser={who:listJoin(who,'&'),v};parts[0]=Object.assign({},parts[0],{id:'lose-'+r})}return parts};
   const win=winnerLines(ng,r,'win-'+r,!!br);
   if(fg){const kind=gentleFor(ng.players,fg.who),pool=kind?'kind':'banter',c=vo2(pickFresh('first-'+pool,FIRST_POOL[pool],1)[0]);if(c)win.push(...nameClips('j',fg.who),c,...(kind?[]:[{sfx:'chuckle'}]))}
-  const letOff=new Set([...(fg?fg.who:[]),...(br?br.who:[]),...(ng.status==='done'?(()=>{const t=totals(ng),hi=Math.max(...t);return hi>Math.min(...t)?ng.players.filter((_,i)=>t[i]===hi):[]})():[])].map(key));
+  const letOff=new Set([...(fg?fg.who:[]),...(br?br.who:[]),...(br&&br.over?br.over.who:[]),...(ng.status==='done'?(()=>{const t=totals(ng),hi=Math.max(...t);return hi>Math.min(...t)?ng.players.filter((_,i)=>t[i]===hi):[]})():[])].map(key));
   const isHalf=ng.rounds.length===6&&ng.status!=='done';
   const hs=ng.players.map((_,i)=>Number(ng.rounds[r].s[i])||0),hTop=Math.max(...hs),allTied=hTop>Math.min(...hs)?ng.players.filter((_,i)=>hs[i]===hTop):[];
   const tieLvl=allTied.length>1?tamest(ng.players,allTied):null,tieWho=tieLvl?allTied.filter(n=>!letOff.has(key(n))):[];
@@ -1908,7 +1916,7 @@ function afterRound(ng,br,nextR,games){
   if(br&&!br.kind){const w=trombone();sayLater(lines,Math.max(0,w-200))}
   else sayText(lines);
 }
-function hush(){sayRun++;stopSfx();if(tts)tts.stop().catch(()=>{});else if(WS){try{WS.cancel()}catch(e){}S.speaking=false;render()}}
+function hush(){clearTimeout(sayTimer);sayTimer=null;sayRun++;cueLeft.clear();stopSfx();if(tts)tts.stop().catch(()=>{});else if(WS){try{WS.cancel()}catch(e){}S.speaking=false;render()}}
 function speakHand(r,games,force){
   const L=lineFor(r,games);S.line[r]=L;
   if(!announce&&!force)return;
@@ -1921,7 +1929,7 @@ const fmtDate=iso=>{try{return new Date(iso).toLocaleDateString(undefined,{weekd
 const fmtShort=iso=>{try{return new Date(iso).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'2-digit'})}catch(e){return ''}};
 const totals=g=>g.players.map((_,i)=>g.rounds.reduce((s,r)=>s+(Number(r.s[i])||0),0));
 const active=()=>S.games.filter(g=>g.status==='active').sort((a,b)=>String(b.started).localeCompare(String(a.started)))[0];
-const current=()=>{if(S.fixId){const f=S.games.find(g=>g.id===S.fixId&&g.status==='done');if(f)return f;S.fixId=null;S.edit=null}return active()};
+const current=()=>{if(S.fixId){const f=S.games.find(g=>g.id===S.fixId&&g.status==='done');if(f)return f;S.fixId=null;S.edit=null}const g=active();if(S.edit!=null&&!(g&&g.rounds[S.edit]))S.edit=null;return g};
 const formKey=g=>g.id+':'+(S.edit!=null?'fix'+S.edit:g.rounds.length);
 const HUGE_SCORE=70;
 function scoreDoubts(players,vals){
@@ -2218,6 +2226,8 @@ function flashBanner(){
   <button class="x" data-act="noflash" aria-label="Dismiss">×</button></div>`;
 }
 function shameBox(r){
+  const h=handRecord(r),want=h?`${h.p}, ${h.v} points`:null;
+  if(S.line[r]&&(want?S.line[r].show!==want:/ points$/.test(S.line[r].show)))delete S.line[r];
   const L=S.line[r]||(S.line[r]=lineFor(r));
   const ctl=canSpeak()?`<div class="say">
     ${S.speaking?'<button class="lk" data-act="hush">■ Stop</button>':`<button class="lk" data-act="sayagain" data-r="${r}">▶ Say it again</button>`}
@@ -2231,7 +2241,7 @@ function viewLastResult(){
   const order=g.players.map((p,i)=>({p,v:t[i]})).sort((a,b)=>a.v-b.v);
   return `<div class="win"><div class="wl">Last game · ${fmtDate(g.finished)}</div>
   <h2>${crownIcon} ${esc(listJoin(w,'&'))} ${w.length>1?'share the crown':'won'} · ${min}</h2>
-  <p class="wo">${order.slice(1).map(o=>`${esc(o.p)} ${o.v}`).join(' · ')}</p>
+  <p class="wo">${order.filter(o=>o.v>min).map(o=>`${esc(o.p)} ${o.v}`).join(' · ')}</p>
   <div class="row"><button class="b sm" data-act="again" data-id="${esc(g.id)}" ${S.readonly?'disabled':''}>↻ Rematch</button>
   <button class="b sm ghost" data-act="recap" data-id="${esc(g.id)}">Race and awards</button>
   <button class="b sm ghost" data-act="fixlast" data-id="${esc(g.id)}" ${S.readonly||!g.rounds.length?'disabled':''}>Fix last round</button>
@@ -2308,10 +2318,10 @@ function viewRecords(){
 function viewHistory(){
   const gs=finished();
   if(!gs.length)return '<h2>History</h2><p class="muted">No finished games yet.</p>';
-  return `<h2>History</h2>${S.confirm?confirmBar():''}${gs.map(g=>{
+  return `<h2>History</h2>${gs.map(g=>{
     const t=totals(g),min=Math.min(...t);
     const list=g.players.map((p,i)=>({p,v:t[i]})).sort((a,b)=>a.v-b.v);
-    return `<div class="game"><div class="row"><b>${fmtDate(g.finished)}</b><button class="x" data-act="ask-del" data-id="${esc(g.id)}" aria-label="Delete this game" ${S.readonly?'disabled':''}>×</button></div>
+    return `<div class="game"><div class="row"><b>${fmtDate(g.finished)}</b><button class="x" data-act="ask-del" data-id="${esc(g.id)}" aria-label="Delete this game" ${S.readonly?'disabled':''}>×</button></div>${S.confirm&&S.confirm.id===g.id?confirmBar():''}
     <div>${list.map(o=>`${o.v===min?crownIcon+' <b>':''}${esc(o.p)} ${o.v}${o.v===min?'</b>':''}`).join(' &nbsp;·&nbsp; ')}</div>
     <button class="lk" data-act="recap" data-id="${esc(g.id)}">Race and awards</button> <button class="lk" data-act="fixlast" data-id="${esc(g.id)}" ${S.readonly||!g.rounds.length?'disabled':''}>Fix last round</button></div>`}).join('')}`;
 }
@@ -2319,7 +2329,7 @@ function confirmBar(){
   return `<div class="confirm" role="alertdialog"><p style="margin:0 0 10px"><b>${esc(S.confirm.msg)}</b></p>
   <div class="row"><button class="b main" data-act="yes">${esc(S.confirm.yes)}</button><button class="b ghost" data-act="no">Keep it</button></div></div>`;
 }
-const APPV='702031af3c';
+const APPV='3cc9e6faf9';
 const isStandalone=()=>{try{return navigator.standalone===true||matchMedia('(display-mode: standalone)').matches}catch(e){return false}};
 let installEvt=null;
 try{window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;render()});window.addEventListener('appinstalled',()=>{installEvt=null;S.showInst=false;render()})}catch(e){}
@@ -2396,7 +2406,7 @@ function plainNums(root){
   todo.forEach(t=>{const o=document.createElement('x-t');
     t.data.split(/(\d+)/).forEach((x,i)=>{if(!x)return;if(i%2){const n=document.createElement('x-n');n.textContent=x;o.append(n)}else o.append(x)});t.replaceWith(o)});
 }
-let renderWaiting=false;
+let renderWaiting=false;const DRAFT={};
 function render(){
   const ae=document.activeElement;
   if(ae&&ae.tagName==='SELECT'){renderWaiting=true;return}
@@ -2404,6 +2414,9 @@ function render(){
   const keep={};document.querySelectorAll('[id^=sc-]').forEach(el=>keep[el.id]=el.value);
   const keepK=document.getElementById('roundForm')?.dataset.k;
   const nameDraft=document.getElementById('newName')?.value;
+  {const nt=document.getElementById('nametest');if(nt)S.nameTest=nt.value}
+  const foc=ae&&ae.tagName==='INPUT'&&ae.id&&app.contains(ae)?ae.id:null,sel=foc&&ae.type==='text'?[ae.selectionStart,ae.selectionEnd]:null;
+  const opened=new Set([...app.querySelectorAll('details[open]>summary')].map(x=>x.textContent));
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',String(b.dataset.v===S.view)));
   xmasDress();
   let html='';
@@ -2418,8 +2431,13 @@ function render(){
   if(S.voiceMsg&&!S.toastT)S.toastT=setTimeout(()=>{S.toastT=null;S.voiceMsg='';render()},7000);
   html+=`<p class="note">${S.mode==='db'?'':S.cacheMode?'':S.mode==='local'?'Games are saved on this device only.':''}</p>`;
   app.innerHTML=html;plainNums(app);
-  if(keepK&&document.getElementById('roundForm')?.dataset.k===keepK)for(const id in keep){const el=document.getElementById(id);if(el){el.value=keep[id];document.querySelector(`[data-act=out][data-i="${id.slice(3)}"]`)?.classList.toggle('on',keep[id]==='0')}}
+  const newK=document.getElementById('roundForm')?.dataset.k;
+  if(keepK&&newK!==keepK&&!/:fix/.test(keepK)){if(Object.values(keep).some(Boolean))DRAFT[keepK]=keep;else delete DRAFT[keepK]}
+  const back=newK&&(newK===keepK?keep:DRAFT[newK]);if(newK)delete DRAFT[newK];
+  if(back)for(const id in back){const keep=back;const el=document.getElementById(id);if(el){el.value=keep[id];document.querySelector(`[data-act=out][data-i="${id.slice(3)}"]`)?.classList.toggle('on',keep[id]==='0')}}
   if(nameDraft){const el=document.getElementById('newName');if(el)el.value=nameDraft}
+  if(opened.size)app.querySelectorAll('details>summary').forEach(x=>{if(opened.has(x.textContent))x.parentNode.open=true});
+  if(foc&&(!foc.startsWith('sc-')||newK===keepK)){const el=document.getElementById(foc);if(el){el.focus({preventScroll:true});if(sel)try{el.setSelectionRange(sel[0],sel[1])}catch(e){}}}
   runHero();
   try{runCardLoops()}catch(e){}
 }
@@ -2520,11 +2538,11 @@ document.addEventListener('click',e=>{
   if(a==='out'){const el=document.getElementById('sc-'+b.dataset.i);if(el){el.value='0';b.classList.add('on');clearDoubts();el.focus()}return}
   if(a==='edit'){S.edit=+b.dataset.r;S.err='';S.doubt=null;render();window.scrollTo({top:0,behavior:'smooth'});return}
   if(a==='cancel'){S.edit=null;S.err='';S.doubt=null;if(S.fixId){S.fixId=null;S.view=S.fixFrom||'game'}render();return}
-  if(a==='undo'&&g){hush();sceneQ=[];nextScene();S.flash=null;const ng=clean(g);ng.rounds.pop();saveGame(ng);return}
+  if(a==='undo'&&g){hush();sceneQ=[];nextScene();S.flash=null;const ng=clean(g);ng.rounds.pop();document.querySelectorAll('[id^=sc-]').forEach(el=>el.value='');saveGame(ng);return}
   if(a==='ask-abandon'){S.confirm={msg:'Abandon this game? Its scores will be deleted.',yes:'Abandon game',act:'abandon',id:g&&g.id};render();return}
   if(a==='ask-del'){S.confirm={msg:'Delete this game from the history and records?',yes:'Delete game',act:'del',id:b.dataset.id};render();return}
   if(a==='no'){S.confirm=null;render();return}
-  if(a==='yes'&&S.confirm){const c=S.confirm;S.confirm=null;S.edit=null;if(c.id)removeGame(c.id);else render();return}
+  if(a==='yes'&&S.confirm){const c=S.confirm;S.confirm=null;S.edit=null;if(c.act==='abandon'){hush();sceneQ=[];nextScene();S.flash=null;S.doubt=null;S.err=''}if(c.id)removeGame(c.id);else render();return}
 });
 document.addEventListener('focusout',e=>{if(e.target.tagName==='SELECT'&&renderWaiting)setTimeout(render,450)});
 document.addEventListener('change',e=>{
@@ -2570,10 +2588,11 @@ document.addEventListener('submit',e=>{
     const sc=[{kind:'end',id:'win-'+rr,r:rr,winners:rw.names,hostF:hostOf(ng,rw.idx[0])!=='d',title:`Round ${rr+1} ${rw.names.length>1?'winners':'winner'}!`,msg:listJoin(rw.names,'&')+(rw.low===0?' went out!':` with ${rw.low}`),ms:announce?(S.loser||S.hug?12000:9000):2600}];
     if(S.hug&&announce)sc.push(hugScene(rr,S.hug));
     if(S.loser)sc.push(loserScene(rr,S.loser));
-    if(br&&!br.firstGame)sc.push(recordScene(rr,br,hostOf(ng,ng.players.findIndex(p=>p===br.who[0]))!=='d',endMsg(ng.players,vals,br),announce?8000:5000));
+    const recSc=br&&!br.firstGame?[recordScene(rr,br,hostOf(ng,ng.players.findIndex(p=>p===br.who[0]))!=='d',endMsg(ng.players,vals,br),announce?8000:5000)]:[];
+    if(ng.rounds.length!==6)sc.push(...recSc);
     if(ng.rounds.length===6&&nextR!=null){const t=totals(ng),ord=ng.players.map((p,i)=>[p,t[i]]).sort((a,b)=>a[1]-b[1]),lo=ord[0][1],ld=ord.filter(x=>x[1]===lo).map(x=>x[0]);
       const lead=listJoin(ld,'&')+(ld.length>1?' lead on ':' leads on ')+lo;
-      sc.push(halfShow(lead),{kind:'half',id:'half-scores',msg:lead,rows:ord.map(x=>(ord.filter(y=>y[1]<x[1]).length+1)+'. '+x[0]+' '+x[1]),g:ng,ms:announce?10000:4000})}
+      sc.push(halfShow(lead),{kind:'half',id:'half-scores',msg:lead,rows:ord.map(x=>(ord.filter(y=>y[1]<x[1]).length+1)+'. '+x[0]+' '+x[1]),g:ng,ms:announce?10000:4000},...recSc)}
     const lc=ng.rounds.length!==6&&nextR!=null?leadChange(ng):null;
     if(lc)sc.push({kind:'lead',id:'lead-'+rr,msg:`${lc.name} leads by ${lc.by}`,ms:announce?5000:2200});
     if(nextR!=null)sc.push({kind:'start',id:'start-'+nextR,r:nextR,ms:announce?9000:VIDEO_HOSTS[roundHost(nextR)+'_r'+nextR+'w']?.enter?7000:2600});

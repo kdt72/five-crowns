@@ -1,4 +1,4 @@
-const C='fc-702031af3c';
+const C='fc-3cc9e6faf9';
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./','manifest.webmanifest','icon-192.png','apple-touch-icon.png','kira.webp','dante.webp',...Array.from({length:11},(_,i)=>`card_r${i}.webp`)])))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('fc-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
