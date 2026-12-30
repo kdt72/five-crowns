@@ -954,6 +954,13 @@ function pickFresh(name,arr,n){
   try{localStorage.setItem('fc-recent',JSON.stringify(RECENT))}catch(e){}
   return out.map(i=>arr[i]);
 }
+const tieOpenClip=(P,k)=>vo2(P+'_tie_open'+(k===2?pickFresh(P+'-tieopen',[1,2],1)[0]:2));
+const tieCloseClip=(P,k,clean)=>k===2?vo2(P+'_tie_close1'):P==='e'&&!clean?vo('e_close2'):null;
+function tiePraise(g,idx,pool,size,per){
+  const Qs=idx.map(i=>hostOf(g,i)==='d'?'s':'e'),bag={};
+  Qs.forEach(Q=>{if(!bag[Q]){const all=Array.from({length:size},(_,i)=>i+1),need=Qs.filter(x=>x===Q).length*per;bag[Q]={at:0,list:pickFresh(Q+'-tie'+pool,all,Math.min(size,need))}}});
+  return idx.flatMap((wi,k)=>{const Q=Qs[k],b=bag[Q];return [...nameClips(Q,[g.players[wi]]),...Array.from({length:per},()=>vo2(Q+'_'+pool+b.list[b.at++%b.list.length]))]});
+}
 function serenade(g){
   const t=totals(g),min=Math.min(...t);
   const idx=g.players.map((_,i)=>i).filter(i=>t[i]===min);
@@ -978,16 +985,11 @@ function serenade(g){
   const P=hostOf(g,idx[0])==='d'?'s':'e';
   if(vo(P+'_open1')&&vo(P+'_praise1')){
     const R=n=>Array.from({length:n},(_,i)=>i+1);
-    const PS=idx.map(i=>hostOf(g,i)==='d'?'s':'e');
-    if(tie&&new Set(PS).size>1&&vo('e_praise1')&&vo('s_praise1')){
-      const tieOpen=vo2(P+'_tie_open'+pickFresh(P+'-tieopen',R(2),1)[0]);
-      const out=[{sfx:'rollbig'},tieOpen||vo(P+'_open'+pickFresh(P+'-open',R(4),1)[0]),...nameClips(P,idx.map(i=>g.players[i])),{sfx:'cheerbig'},
-        ...(VOONLY?[]:rec.map(text=>({text,voice,g:wg,pitch,rate,dv})))];
-      idx.forEach((wi,k)=>{const Q=PS[k];
-        out.push(...nameClips(Q,[g.players[wi]]),...pickFresh(Q+'-praise',R(10),2).map(i=>vo(Q+'_praise'+i)))});
-      if(!anySoft(g.players))out.push(vo(P+'_losers'+pickFresh(P+'-losers',[1,2,4],1)[0]));
-      const tieClose=vo2(P+'_tie_close1');
-      out.push(tieClose||vo(P+'_close'+pickFresh(P+'-close',R(3),1)[0]));
+    if(tie&&vo('e_praise1')&&vo('s_praise1')){
+      const k=idx.length,out=[{sfx:'rollbig'},tieOpenClip(P,k),...nameClips(P,idx.map(i=>g.players[i])),{sfx:'cheerbig'},
+        ...(VOONLY?[]:rec.map(text=>({text,voice,g:wg,pitch,rate,dv}))),...tiePraise(g,idx,'praise',10,k===2?2:1)];
+      if(!anySoft(g.players)&&k<g.players.length)out.push(vo(P+'_losers'+pickFresh(P+'-losers',[1,2,4],1)[0]));
+      out.push(tieCloseClip(P,k)||{sfx:'cheerbig'});
       return out.filter(Boolean);
     }
     const theme=tie?0:serPick(P);
@@ -1640,12 +1642,11 @@ const pickedKid=n=>{const v=S.kid[key(n)];return v===undefined?knownKid(n):v};
 const kidBtn=(n,on,where)=>`<button type="button" class="x hb kidb ${on?'on':''}" data-act="kid" data-n="${esc(n)}" data-w="${where}" aria-pressed="${on}" aria-label="${esc(n)} is a kid" title="Any kid in the game: clean winner speeches" ${S.readonly?'disabled':''}>Kid</button>`;
 function cleanSpeech(g,idx){
   const P=hostOf(g,idx[0])==='d'?'s':'e',R=n=>Array.from({length:n},(_,i)=>i+1);
-  const out=[{sfx:'rollbig'},vo2(P+'_clean_open'+pickFresh(P+'-copen',R(2),1)[0]),...nameClips(P,idx.map(i=>g.players[i])),{sfx:'cheerbig'}];
-  const mixed=idx.length>1&&new Set(idx.map(i=>hostOf(g,i))).size>1;
-  if(mixed)idx.forEach(wi=>{const Q=hostOf(g,wi)==='d'?'s':'e';out.push(...nameClips(Q,[g.players[wi]]),vo2(Q+'_clean_praise'+pickFresh(Q+'-cpraise',R(4),1)[0]))});
+  const k=idx.length,out=[{sfx:'rollbig'},k>1?tieOpenClip(P,k):vo2(P+'_clean_open'+pickFresh(P+'-copen',R(2),1)[0]),...nameClips(P,idx.map(i=>g.players[i])),{sfx:'cheerbig'}];
+  if(k>1)out.push(...tiePraise(g,idx,'clean_praise',4,1));
   else out.push(...pickFresh(P+'-cpraise',R(4),3).map(i=>vo2(P+'_clean_praise'+i)));
   if(idx.length<g.players.length)out.push(vo2(P+'_clean_losers1'));
-  out.push(vo2(P+'_clean_close1'));
+  out.push(k>1?tieCloseClip(P,k,true)||{sfx:'cheerbig'}:vo2(P+'_clean_close1'));
   return out.filter(Boolean);
 }
 {const o={"e_ser1a":[0,92473,"vo/serenades.mp3"],"e_ser1b":[92473,120372,"vo/serenades.mp3"],"e_ser1c":[212845,45767,"vo/serenades.mp3"],"e_ser2a":[258612,47020,"vo/serenades.mp3"],"e_ser2b":[305632,142315,"vo/serenades.mp3"],"e_ser2c":[447947,28526,"vo/serenades.mp3"],"e_ser3a":[476473,62380,"vo/serenades.mp3"],"e_ser3b":[538853,98743,"vo/serenades.mp3"],"e_ser3c":[637596,47961,"vo/serenades.mp3"],"e_ser1a_b":[685557,94041,"vo/serenades.mp3"],"e_ser1b_b":[779598,118805,"vo/serenades.mp3"],"e_ser1c_b":[898403,47020,"vo/serenades.mp3"],"e_ser2a_b":[945423,49528,"vo/serenades.mp3"],"e_ser2b_b":[994951,143882,"vo/serenades.mp3"],"e_ser2c_b":[1138833,29466,"vo/serenades.mp3"],"e_ser3a_b":[1168299,62067,"vo/serenades.mp3"],"e_ser3b_b":[1230366,98743,"vo/serenades.mp3"],"e_ser3c_b":[1329109,46393,"vo/serenades.mp3"],"s_ser1a":[1375502,106893,"vo/serenades.mp3"],"s_ser1b":[1482395,119745,"vo/serenades.mp3"],"s_ser1c":[1602140,37930,"vo/serenades.mp3"],"s_ser2a":[1640070,47020,"vo/serenades.mp3"],"s_ser2b":[1687090,141688,"vo/serenades.mp3"],"s_ser2c":[1828778,34795,"vo/serenades.mp3"],"s_ser3a":[1863573,87145,"vo/serenades.mp3"],"s_ser3b":[1950718,82129,"vo/serenades.mp3"],"s_ser3c":[2032847,53290,"vo/serenades.mp3"],"s_ser1a_b":[2086137,101878,"vo/serenades.mp3"],"s_ser1b_b":[2188015,115357,"vo/serenades.mp3"],"s_ser1c_b":[2303372,38243,"vo/serenades.mp3"],"s_ser2a_b":[2341615,45453,"vo/serenades.mp3"],"s_ser2b_b":[2387068,135732,"vo/serenades.mp3"],"s_ser2c_b":[2522800,32287,"vo/serenades.mp3"],"s_ser3a_b":[2555087,87458,"vo/serenades.mp3"],"s_ser3b_b":[2642545,83696,"vo/serenades.mp3"],"s_ser3c_b":[2726241,51096,"vo/serenades.mp3"]};Object.assign(NAME_SPRITE,o);Object.keys(o).forEach(n=>VO_CLIPS.add(n))}
@@ -2318,7 +2319,7 @@ function confirmBar(){
   return `<div class="confirm" role="alertdialog"><p style="margin:0 0 10px"><b>${esc(S.confirm.msg)}</b></p>
   <div class="row"><button class="b main" data-act="yes">${esc(S.confirm.yes)}</button><button class="b ghost" data-act="no">Keep it</button></div></div>`;
 }
-const APPV='c988e04399';
+const APPV='702031af3c';
 const isStandalone=()=>{try{return navigator.standalone===true||matchMedia('(display-mode: standalone)').matches}catch(e){return false}};
 let installEvt=null;
 try{window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;render()});window.addEventListener('appinstalled',()=>{installEvt=null;S.showInst=false;render()})}catch(e){}
